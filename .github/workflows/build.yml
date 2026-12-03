@@ -1,53 +1,45 @@
 ---
-name: build container -> fedora-bootc-base
-run-name: building container -> fedora-bootc-base
-on: 
+name: build bootc images
+run-name: build bootc images (${{ github.event_name }})
+on:
   workflow_dispatch:
-  # push:
+  pull_request:
+  push:
+    branches:
+      - main
   schedule:
     - cron: "0 22 * * *"
 
 jobs:
-  build-image:
+  build:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       packages: write
     strategy:
+      fail-fast: false
       matrix:
         fedora_version:
-          - 42
-        image_name: 
-          - base
+          - 44
+          - 45
+    env:
+      FEDORA_VERSION: ${{ matrix.fedora_version }}
     steps:
-      - name: Checkout Repo
+      - name: Checkout repo
         uses: actions/checkout@v5
 
-      - name: Get current date for container tag timestamp
-        id: timestamp
-        run: echo "timestamp=$(date +'%Y%m%d')" >> "$GITHUB_OUTPUT"
+      - name: Get date for image tag
+        run: echo "DATE=$(date +'%Y%m%d')" >> "$GITHUB_ENV"
 
-      - name: Build Image
-        id: build-image
-        uses: redhat-actions/buildah-build@v2
-        with:
-          image: fedora-bootc-${{ matrix.image_name }}
-          tags: ${{ matrix.fedora_version }} ${{ matrix.fedora_version }}-${{ steps.timestamp.outputs.timestamp }}
-          containerfiles: |
-            ./${{ matrix.fedora_version }}/${{ matrix.image_name }}/Containerfile
+      # base is built first and the derived images build FROM the local copy,
+      # so a PR is tested against its own base instead of the published one.
+      - name: Build images
+        run: make all
 
-      # Podman Login action (https://github.com/redhat-actions/podman-login) also be used to log in,
-      # in which case 'username' and 'password' can be omitted.
-      - name: Push To ghcr.io
-        id: push-to-ghcr
-        uses: redhat-actions/push-to-registry@v2
-        with:
-          image: ${{ steps.build-image.outputs.image }}
-          tags: ${{ steps.build-image.outputs.tags }}
-          registry: ghcr.io/spktra
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request'
+        run: podman login ghcr.io -u "${{ github.actor }}" --password-stdin <<< "${{ secrets.GITHUB_TOKEN }}"
 
-      # - name: Build base container
-      #   run: podman build -t ghcr.io/spktra/fedora-bootc-base:42 -t ghcr.io/spktra/fedora-bootc-base:42-$TIMESTAMP --disable-compression=false base/
-      # - name: push image to ghcr.io
-      #   run: podman push --creds=${{ github.actor }}:${{ secrets.GITHUB_TOKEN }} ghcr.io/spktra/fedora-bootc-base:42 ghcr.io/spktra/fedora-bootc-base:42
+      - name: Push images
+        if: github.event_name != 'pull_request'
+        run: make push

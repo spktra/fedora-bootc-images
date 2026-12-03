@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# Exit 0 when bootc has a staged deployment waiting for a reboot.
+# Used as kured's --reboot-sentinel-command.
+set -euo pipefail
+bootc status --format=json | jq -e '.status.staged != null' >/dev/null

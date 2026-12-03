@@ -1,0 +1,7 @@
+# Image defaults for server nodes: bring your own CNI (Cilium) and
+# let it replace kube-proxy and the network policy controller.
+# Node specific settings (token, cluster-init/server, tls-san, ...) belong in
+# /etc/rancher/k3s/config.yaml, e.g. written by cloud-init.
+flannel-backend: none
+disable-kube-proxy: true
+disable-network-policy: true
