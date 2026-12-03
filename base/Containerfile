@@ -1,8 +1,9 @@
-# Container Base
-FROM quay.io/fedora/fedora-bootc:42
+# fedora-bootc-base: common base for all homelab bootc images
+ARG FEDORA_VERSION=45
+FROM quay.io/fedora/fedora-bootc:${FEDORA_VERSION}
 
 # SETUP FILESYSTEM
-RUN mkdir /var/roothome && \
+RUN mkdir -p /var/roothome && \
     ostree container commit
 
 # INSTALL REPOS
@@ -24,7 +25,7 @@ RUN --mount=type=cache,dst=/var/cache \
         cloud-init && \
     ostree container commit
 
-# Delete not needed packages and cleanup
+# REMOVE UNNEEDED PACKAGES & CLEANUP
 RUN --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \
@@ -33,7 +34,8 @@ RUN --mount=type=cache,dst=/var/cache \
         iptables-utils && \
     dnf -y autoremove && \
     dnf clean all && \
+    rm -rf /var/lib/dnf /var/lib/cloud /var/roothome/.viminfo && \
     ostree container commit
 
-# CLEAN & CHECK
+# CHECK
 RUN bootc container lint

@@ -1,0 +1,18 @@
+# fedora-bootc-podman: container host running podman / quadlets
+ARG FEDORA_VERSION=45
+ARG BASE_IMAGE=ghcr.io/spktra/fedora-bootc-base:${FEDORA_VERSION}
+FROM ${BASE_IMAGE}
+
+# INSTALL PACKAGES
+RUN --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=tmpfs,dst=/tmp \
+    dnf -y install \
+        systemd-container \
+        podman && \
+    dnf clean all && \
+    rm -rf /var/lib/dnf && \
+    ostree container commit
+
+# CHECK
+RUN bootc container lint

@@ -1,0 +1,57 @@
+# fedora-bootc-k3s-{server,agent}: k3s nodes
+#
+# Build a node type with --target:
+#   podman build --target k3s-server -t fedora-bootc-k3s-server k3s/
+#   podman build --target k3s-agent  -t fedora-bootc-k3s-agent  k3s/
+#
+# The k3s binary is baked into /usr/bin (immutable, versioned with the image)
+# instead of using get.k3s.io, which installs into /usr/local (= /var/usrlocal
+# on bootc) and would never be updated by `bootc upgrade`.
+ARG FEDORA_VERSION=45
+ARG BASE_IMAGE=ghcr.io/spktra/fedora-bootc-base:${FEDORA_VERSION}
+
+FROM ${BASE_IMAGE} AS k3s-common
+ARG K3S_VERSION=v1.37.2+k3s1
+ARG TARGETARCH
+
+COPY common/ /
+
+# INSTALL SELINUX POLICY (rancher "coreos" build targets ostree-based systems)
+RUN --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=tmpfs,dst=/tmp \
+    dnf -y install \
+        container-selinux \
+        k3s-selinux && \
+    dnf clean all && \
+    rm -rf /var/lib/dnf && \
+    ostree container commit
+
+# INSTALL K3S BINARY (checksum verified)
+RUN --mount=type=tmpfs,dst=/tmp \
+    set -eu; \
+    arch="${TARGETARCH:-amd64}"; \
+    case "${arch}" in \
+        amd64) bin=k3s ;; \
+        arm64) bin=k3s-arm64 ;; \
+        *) echo "unsupported arch: ${arch}" >&2; exit 1 ;; \
+    esac; \
+    url="https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}"; \
+    cd /tmp; \
+    curl -fsSLo "${bin}" "${url}/${bin}"; \
+    curl -fsSLo sha256sum.txt "${url}/sha256sum-${arch}.txt"; \
+    grep -E "  ${bin}\$" sha256sum.txt | sha256sum -c -; \
+    install -m 0755 "${bin}" /usr/bin/k3s; \
+    for tool in kubectl crictl ctr; do ln -sf k3s "/usr/bin/${tool}"; done; \
+    k3s --version; \
+    ostree container commit
+
+# ---------------------------------------------------------------------------
+FROM k3s-common AS k3s-server
+COPY server/ /
+RUN bootc container lint
+
+# ---------------------------------------------------------------------------
+FROM k3s-common AS k3s-agent
+COPY agent/ /
+RUN bootc container lint
